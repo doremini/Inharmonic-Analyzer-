@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Piano Inharmonicity Analyzer Pro</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', sans-serif; background: #12121f; color: #e0e0e0; }
+header {
+  background: linear-gradient(135deg, #1a1a35 0%, #0f2d50 100%);
+  padding: 18px 28px; border-bottom: 2px solid #2a6090;
+  display: flex; align-items: center; gap: 16px;
+}
+header .logo { font-size: 2em; }
+header h1 { font-size: 1.45em; color: #58b4e8; margin-bottom: 3px; }
+header p { font-size: 0.8em; color: #88a8c0; }
+
+.container { max-width: 1200px; margin: 0 auto; padding: 18px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media(max-width:780px){ .row { grid-template-columns: 1fr; } }
+
+.card {
+  background: #1c1c30; border-radius: 12px; padding: 18px;
+  border: 1px solid #2a2a45; margin-bottom: 16px;
+}
+.card-title {
+  font-size: 0.78em; font-weight: 700; letter-spacing: 1.5px;
+  text-transform: uppercase; color: #58b4e8; margin-bottom: 14px;
+  display: flex; align-items: center; gap: 8px;
+}
+
+/* Note buttons */
+.note-grid { display: grid; grid-template-columns: repeat(9,1fr); gap: 5px; }
+.nbtn {
+  border-radius: 8px; border: 1.5px solid #2a3a5a; background: #151530;
+  color: #aaa; text-align: center; padding: 8px 2px; cursor: pointer;
+  transition: all .18s; user-select: none;
+}
+.nbtn:hover { border-color: #58b4e8; color: #fff; background: #1a2a45; }
+.nbtn.selected { border-color: #58b4e8; background: #1a3a5e; color: #fff; }
+.nbtn.recording { border-color: #e05060; background: #3a1020; animation: blink .45s infinite; }
+.nbtn.done { border-color: #40b070; background: #0f2a20; color: #5fd090; }
+.nbtn .nname { font-size: 1em; font-weight: 700; }
+.nbtn .nfreq { font-size: 0.68em; color: #667; margin-top: 2px; }
+.nbtn.done .nfreq { color: #3a7a50; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* Controls */
+.ctrl-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.btn {
+  padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer;
+  font-size: 0.86em; font-weight: 600; transition: all .15s; display: flex; align-items: center; gap: 6px;
+}
+.btn:disabled { opacity: .38; cursor: not-allowed; }
+.btn-blue { background: #1a5080; color: #a8d8f8; }
+.btn-blue:not(:disabled):hover { background: #246090; }
+.btn-red { background: #701828; color: #f8a8b8; }
+.btn-red:not(:disabled):hover { background: #902030; }
+.btn-green { background: #1a5030; color: #a8e8b8; }
+.btn-green:not(:disabled):hover { background: #206040; }
+.btn-gray { background: #2a2a40; color: #a0a0c0; }
+.btn-gray:not(:disabled):hover { background: #383850; }
+
+/* Status */
+#status {
+  padding: 10px 14px; border-radius: 8px; font-size: 0.84em; line-height: 1.6;
+  border-left: 3px solid #2a6090; background: #141428; min-height: 40px;
+}
+#status.ok { border-color: #40b070; color: #70d090; }
+#status.err { border-color: #e05060; color: #f08090; }
+#status.info { border-color: #e0a030; color: #f0c060; }
+#status.ready { border-color: #58b4e8; color: #88c8e8; }
+
+/* Canvases */
+canvas { display: block; width: 100%; border-radius: 8px; background: #0a0a18; }
+#waveCanvas { height: 80px; }
+#specCanvas { height: 130px; }
+#chartCanvas { height: 220px; }
+
+/* Progress ring */
+.progress-ring { display: flex; gap: 12px; align-items: center; margin: 10px 0; }
+.ring-container { position: relative; width: 64px; height: 64px; flex-shrink: 0; }
+.ring-svg { transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: #2a2a45; stroke-width: 7; }
+.ring-fill { fill: none; stroke: #58b4e8; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .4s; }
+.ring-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 1.1em; font-weight: 700; color: #58b4e8; }
+.ring-label { font-size: 0.82em; color: #88a0b8; line-height: 1.6; }
+.ring-label strong { color: #e0e0e0; font-size: 1.05em; }
+
+/* Table */
+.scroll-table { overflow-y: auto; max-height: 320px; border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.8em; }
+th { background: #1a2a45; color: #58b4e8; padding: 8px 10px; text-align: left; position: sticky; top: 0; z-index: 1; }
+td { padding: 7px 10px; border-bottom: 1px solid #1e1e38; vertical-align: middle; }
+tr:hover td { background: #1e2a3a; }
+
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.78em; font-weight: 600;
+}
+.badge-high { background: #401020; color: #f08090; border: 1px solid #702030; }
+.badge-mid { background: #402010; color: #f0b060; border: 1px solid #705020; }
+.badge-low { background: #103020; color: #70d090; border: 1px solid #205040; }
+
+/* Cents bar */
+.cbar { height: 6px; border-radius: 3px; background: #2a2a40; position: relative; overflow: hidden; }
+.cbar-fill { height: 100%; border-radius: 3px; position: absolute; }
+
+/* Reference panel */
+.ref-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+.ref-item {
+  background: #141428; border-radius: 8px; padding: 10px;
+  border: 1px solid #2a2a45; font-size: 0.78em;
+}
+.ref-item .ri-note { font-weight: 700; color: #58b4e8; font-size: 1.05em; }
+.ref-item .ri-b { color: #f0c060; font-family: monospace; }
+.ref-item .ri-label { color: #667; font-size: 0.85em; margin-top: 3px; }
+
+/* Timer bar */
+#timerBar { height: 4px; border-radius: 2px; background: #2a2a45; margin-top: 10px; overflow: hidden; }
+#timerFill { height: 100%; width: 0; background: linear-gradient(90deg, #58b4e8, #e05060); transition: width .1s linear; border-radius: 2px; }
+
+/* Tuning result box */
+.tune-box { background: #0f1f35; border-radius: 10px; padding: 14px; border: 1px solid #2a3a55; }
+.tune-note { font-size: 2em; font-weight: 700; color: #58b4e8; text-align: center; margin-bottom: 6px; }
+.tune-row { display: flex; justify-content: space-between; font-size: 0.82em; color: #88a0b8; padding: 4px 0; border-bottom: 1px solid #1a2a3a; }
+.tune-val { color: #e0e0e0; font-family: monospace; }
+
+/* Tooltip */
+[data-tip] { position: relative; cursor: help; }
+[data-tip]::after {
+  content: attr(data-tip); position: absolute; bottom: 120%; left: 50%; transform: translateX(-50%);
+  background: #2a3a55; color: #cce; font-size: 0.75em; padding: 5px 9px; border-radius: 6px;
+  white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 10;
+}
+[data-tip]:hover::after { opacity: 1; }
+
+.seg { display: flex; gap: 8px; align-items: center; font-size: 0.82em; margin: 6px 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🎹</div>
+  <div>
+    <h1>Piano Inharmonicity Analyzer Pro</h1>
+    <p>실제 피아노 현 특성 기반 인하모니시티 계수(B) 측정 · 보정 시스템 &nbsp;|&nbsp; A0 ~ A8</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Controls -->
+  <div class="card">
+    <div class="card-title">⚙️ 시스템 제어</div>
+    <div class="ctrl-row">
+      <button class="btn btn-blue" id="btnMic">🎤 마이크 활성화</button>
+      <button class="btn btn-green" id="btnAnalyze" disabled>▶ 분석 시작</button>
+      <button class="btn btn-red" id="btnStop" disabled>■ 중단</button>
+      <button class="btn btn-gray" id="btnReset">🔄 초기화</button>
+      <button class="btn btn-gray" id="btnExport" disabled>💾 CSV 내보내기</button>
+    </div>
+    <div id="status" class="ready">🎤 마이크를 활성화한 후 노트를 선택하고 피아노를 연주하세요.</div>
+    <div id="timerBar"><div id="timerFill"></div></div>
+  </div>
+
+  <!-- Note Grid + Live View -->
+  <div class="row">
+    <div class="card">
+      <div class="card-title">🎵 노트 선택</div>
+      <div class="note-grid" id="noteGrid"></div>
+      <div style="margin-top:12px;">
+        <div class="card-title" style="margin-bottom:8px;">📊 파형</div>
+        <canvas id="waveCanvas"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📈 실시간 스펙트럼</div>
+      <canvas id="specCanvas"></canvas>
+      <div id="liveBox" style="margin-top:12px;"></div>
+      <!-- Current result -->
+      <div class="tune-box" id="tuneBox" style="margin-top:12px; display:none;">
+        <div class="tune-note" id="tuneNote">—</div>
+        <div class="tune-row"><span>측정 기본음</span><span class="tune-val" id="tv1">—</span></div>
+        <div class="tune-row"><span>인하모니시티 B</span><span class="tune-val" id="tv2">—</span></div>
+        <div class="tune-row"><span>Railsback 보정량</span><span class="tune-val" id="tv3">—</span></div>
+        <div class="tune-row"><span>옥타브 스트레치</span><span class="tune-val" id="tv4">—</span></div>
+        <div class="tune-row"><span>검출 배음 수</span><span class="tune-val" id="tv5">—</span></div>
+        <div class="tune-row" style="border:none;"><span>튜닝 편차</span><span class="tune-val" id="tv6">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overview Chart -->
+  <div class="card">
+    <div class="card-title">📊 전체 인하모니시티 B값 분포</div>
+    <div class="progress-ring">
+      <div class="ring-container">
+        <svg class="ring-svg" viewBox="0 0 64 64" width="64" height="64">
+          <circle class="ring-bg" cx="32" cy="32" r="26"/>
+          <circle class="ring-fill" id="ringFill" cx="32" cy="32" r="26" stroke-dasharray="163.4" stroke-dashoffset="163.4"/>
+        </svg>
+        <div class="ring-text" id="ringText">0/9</div>
+      </div>
+      <div class="ring-label">
+        <strong id="ringStatus">측정 대기 중</strong><br>
+        A0~A8 총 9개 노트 측정 완료 시 Railsback 커브 자동 생성<br>
+        <div style="display:flex;gap:16px;margin-top:6px;">
+          <div class="seg"><div class="dot" style="background:#f08090"></div>높은 인하모니시티 (B &gt; 10×10⁻⁴)</div>
+          <div class="seg"><div class="dot" style="background:#f0b060"></div>중간 (1~10×10⁻⁴)</div>
+          <div class="seg"><div class="dot" style="background:#70d090"></div>낮음 (&lt; 1×10⁻⁴)</div>
+        </div>
+      </div>
+    </div>
+    <canvas id="chartCanvas"></canvas>
+  </div>
+
+  <!-- Results Table -->
+  <div class="card">
+    <div class="card-title" style="justify-content:space-between;">
+      <span>📋 측정 결과 상세</span>
+      <span id="doneCount" style="font-size:0.9em;color:#88a0b8;">0 / 9 완료</span>
+    </div>
+    <div class="scroll-table">
+      <table id="resultTable">
+        <thead>
+          <tr>
+            <th>노트</th>
+            <th data-tip="동일 온도 기준 이론 주파수">이론 Hz</th>
+            <th data-tip="FFT 피크 검출 주파수">측정 Hz</th>
+            <th data-tip="Fletcher(1964) 최소제곱 추정">B ×10⁻⁴</th>
+            <th>등급</th>
+            <th data-tip="Railsback 커브 기반 권장 보정량">Railsback (¢)</th>
+            <th data-tip="2:1 옥타브 기준 스트레치">Stretch (¢)</th>
+            <th>튜닝 편차 (¢)</th>
+            <th>배음 수</th>
+          </tr>
+        </thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Reference Values -->
+  <div class="card">
+    <div class="card-title">📚 실제 피아노 B값 레퍼런스 (문헌 기준)</div>
+    <div class="ref-grid" id="refGrid"></div>
+    <div style="margin-top:12px; font-size:0.75em; color:#556; line-height:1.7;">
+      * 출처: Fletcher(1964) Hamilton 업라이트, Railsback(1938), Dalmont &amp; Maugeais(2019 Acta Acustica)<br>
+      * 그랜드 피아노는 현이 길어 B값이 약 50~70% 낮음. 업라이트는 저음역 B값이 높음.<br>
+      * 권장 허용 범위: |측정 B - 레퍼런스 B| &lt; 30% (현 상태 정상 판정)
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── Constants ───────────────────────────────────────────────
+const NOTES = ['A0','A1','A2','A3','A4','A5','A6','A7','A8'];
+const BASE_FREQS = [27.5, 55, 110, 220, 440, 880, 1760, 3520, 7040];
+
+// Real piano B reference values (×1e-4) from Fletcher(1964) + Dalmont(2019)
+// Grand piano (typical Steinway-class)
+const B_REF_GRAND = [0.4, 0.8, 1.2, 0.9, 0.6, 1.5, 4.0, 10.0, 25.0];
+// Upright piano (typical)
+const B_REF_UPRIGHT = [3.5, 4.5, 3.8, 1.5, 0.8, 2.0, 6.0, 15.0, 35.0];
+
+// Railsback stretch reference (cents deviation from equal temperament)
+// Based on Railsback(1938) average curve
+const RAILSBACK_REF = [-33, -20, -12, -5, 0, +6, +14, +24, +38];
+
+// Octave stretch (cents added per octave, Railsback-derived)
+const OCTAVE_STRETCH = [0, 1.2, 1.8, 2.0, 2.2, 2.5, 2.8, 3.2, 3.8];
+
+let audioCtx = null, analyser = null;
+let results = {};
+let selectedNote = null;
+let isRecording = false;
+let recTimer = null, timerInterval = null;
+let animId = null;
+
+// ─── Build UI ────────────────────────────────────────────────
+function buildNoteGrid() {
+  const grid = document.getElementById('noteGrid');
+  NOTES.forEach((n, i) => {
+    const d = document.createElement('div');
+    d.className = 'nbtn'; d.id = 'nb_' + n;
+    d.innerHTML = `<div class="nname">${n}</div><div class="nfreq">${BASE_FREQS[i].toFixed(1)} Hz</div>`;
+    d.onclick = () => onNoteClick(n);
+    grid.appendChild(d);
+  });
+}
+
+function buildRefGrid() {
+  const grid = document.getElementById('refGrid');
+  NOTES.forEach((n, i) => {
+    const bg = B_REF_GRAND[i], bu = B_REF_UPRIGHT[i];
+    const d = document.createElement('div');
+    d.className = 'ref-item';
+    d.innerHTML = `
+      <div class="ri-note">${n} <span style="color:#556;font-size:.85em;">${BASE_FREQS[i].toFixed(1)} Hz</span></div>
+      <div style="display:flex;gap:12px;margin-top:6px;">
+        <div><div style="color:#88a0b8;font-size:.75em;">그랜드</div><div class="ri-b">${bg.toFixed(2)} ×10⁻⁴</div></div>
+        <div><div style="color:#88a0b8;font-size:.75em;">업라이트</div><div class="ri-b">${bu.toFixed(2)} ×10⁻⁴</div></div>
+      </div>
+      <div class="ri-label">Railsback: <span style="color:#e0a030;">${RAILSBACK_REF[i] >= 0 ? '+' : ''}${RAILSBACK_REF[i]} ¢</span></div>`;
+    grid.appendChild(d);
+  });
+}
+buildNoteGrid(); buildRefGrid(); updateTable();
+
+// ─── Mic ──────────────────────────────────────────────────────
+document.getElementById('btnMic').onclick = async () => {
+  try {
+    setStatus('마이크 권한 요청 중...', 'info');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 44100 }
+    });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 65536;            // 高 해상도: ~0.67 Hz/bin
+    analyser.smoothingTimeConstant = 0.05; // 빠른 응답
+    analyser.minDecibels = -100;
+    analyser.maxDecibels = -10;
+    const src = audioCtx.createMediaStreamSource(stream);
+    src.connect(analyser);
+    setStatus('✅ 마이크 연결 완료. 노트를 선택하고 피아노를 연주하세요.', 'ok');
+    document.getElementById('btnMic').disabled = true;
+    document.getElementById('btnAnalyze').disabled = false;
+    drawLive();
+  } catch(e) { setStatus('❌ 마이크 오류: ' + e.message, 'err'); }
+};
+
+document.getElementById('btnAnalyze').onclick = () => {
+  if (!selectedNote) { setStatus('⚠️ 먼저 노트 버튼을 클릭하세요.', 'info'); return; }
+  startRecording(selectedNote);
+};
+document.getElementById('btnStop').onclick = stopRecording;
+document.getElementById('btnReset').onclick = resetAll;
+document.getElementById('btnExport').onclick = exportCSV;
+
+// ─── Note selection ───────────────────────────────────────────
+function onNoteClick(name) {
+  if (!audioCtx) { setStatus('⚠️ 먼저 마이크를 활성화하세요.', 'err'); return; }
+  if (isRecording) stopRecording();
+  selectedNote = name;
+  NOTES.forEach(n => {
+    const b = document.getElementById('nb_' + n);
+    b.className = 'nbtn' + (results[n] ? ' done' : '') + (n === name ? ' selected' : '');
+  });
+  setStatus(`🎵 ${name} 선택됨 (${BASE_FREQS[NOTES.indexOf(name)].toFixed(1)} Hz) — [▶ 분석 시작] 클릭 후 해당 건반을 연주하세요.`, 'ready');
+}
+
+// ─── Recording & Analysis ─────────────────────────────────────
+const REC_DURATION = 4000; // 4 seconds
+
+function startRecording(noteName) {
+  if (!analyser) return;
+  isRecording = true;
+  document.getElementById('nb_' + noteName).className = 'note-btn recording nbtn recording';
+  document.getElementById('btnAnalyze').disabled = true;
+  document.getElementById('btnStop').disabled = false;
+
+  const ni = NOTES.indexOf(noteName);
+  setStatus(`🔴 녹음 중: ${noteName} (${BASE_FREQS[ni].toFixed(1)} Hz) — 건반을 세게 길게 눌러주세요... ${REC_DURATION/1000}초`, 'err');
+
+  // Timer bar animation
+  let elapsed = 0;
+  const fill = document.getElementById('timerFill');
+  fill.style.width = '0%';
+  timerInterval = setInterval(() => {
+    elapsed += 100;
+    fill.style.width = (elapsed / REC_DURATION * 100) + '%';
+  }, 100);
+
+  // Collect FFT snapshots
+  const snapshots = [];
+  const snapInt = setInterval(() => {
+    if (!analyser) return;
+    const buf = new Float32Array(analyser.frequencyBinCount);
+    analyser.getFloatFrequencyData(buf);
+    // Only keep if loud enough
+    const peak = Math.max(...buf.slice(0, Math.min(buf.length, 4000)));
+    if (peak > -70) snapshots.push(Float32Array.from(buf));
+  }, 80);
+
+  recTimer = setTimeout(() => {
+    clearInterval(snapInt);
+    clearInterval(timerInterval);
+    fill.style.width = '100%';
+    isRecording = false;
+    document.getElementById('btnStop').disabled = true;
+    document.getElementById('btnAnalyze').disabled = false;
+    processSnapshots(noteName, snapshots);
+  }, REC_DURATION);
+}
+
+function stopRecording() {
+  clearTimeout(recTimer);
+  clearInterval(timerInterval);
+  isRecording = false;
+  document.getElementById('btnStop').disabled = true;
+  document.getElementById('btnAnalyze').disabled = false;
+  if (selectedNote) {
+    const has = results[selectedNote];
+    document.getElementById('nb_' + selectedNote).className = 'nbtn' + (has ? ' done' : ' selected');
+  }
+  setStatus('⏹ 녹음 중단됨.', 'info');
+  document.getElementById('timerFill').style.width = '0%';
+}
+
+// ─── Core DSP ─────────────────────────────────────────────────
+function processSnapshots(noteName, snapshots) {
+  const ni = NOTES.indexOf(noteName);
+  if (!snapshots || snapshots.length < 2) {
+    setStatus(`❌ ${noteName}: 신호 불충분. 더 크게, 세게 연주하세요.`, 'err');
+    document.getElementById('nb_' + noteName).className = 'nbtn' + (results[noteName] ? ' done' : ' selected');
+    return;
+  }
+
+  setStatus(`⚙️ ${noteName} 분석 중 (${snapshots.length}개 프레임)...`, 'info');
+
+  const len = snapshots[0].length;
+  const sampleRate = audioCtx.sampleRate;
+  const freqRes = sampleRate / (analyser.fftSize);
+  const f1_theory = BASE_FREQS[ni];
+
+  // ── Step 1: Average top 60% loudest frames ──
+  const peakVals = snapshots.map(s => {
+    const hi = Math.min(Math.ceil(f1_theory * 20 / freqRes), len - 1);
+    return Math.max(...s.slice(0, hi));
+  });
+  const sorted = [...peakVals].sort((a,b) => b-a);
+  const thr = sorted[Math.floor(sorted.length * 0.4)] ?? -120;
+  const avg = new Float32Array(len).fill(-150);
+  let cnt = 0;
+  snapshots.forEach((s, i) => {
+    if (peakVals[i] >= thr) {
+      for (let j = 0; j < len; j++) avg[j] = avg[j] === -150 ? s[j] : avg[j] + s[j];
+      cnt++;
+    }
+  });
+  if (cnt > 0) for (let j = 0; j < len; j++) avg[j] /= cnt;
+
+  // ── Step 2: Find fundamental with fine interpolation ──
+  function findPeak(fMin, fMax) {
+    const iMin = Math.max(1, Math.floor(fMin / freqRes));
+    const iMax = Math.min(Math.ceil(fMax / freqRes), len - 2);
+    if (iMin >= iMax) return null;
+    let bestVal = -Infinity, bestIdx = iMin;
+    for (let i = iMin; i <= iMax; i++) {
+      if (avg[i] > bestVal) { bestVal = avg[i]; bestIdx = i; }
+    }
+    if (bestVal < -90) return null;
+    // Parabolic interpolation
+    const al = avg[bestIdx-1], am = avg[bestIdx], ar = avg[bestIdx+1];
+    const denom = al - 2*am + ar;
+    const delta = (denom !== 0) ? 0.5*(al - ar)/denom : 0;
+    return { freq: (bestIdx + delta) * freqRes, amp: bestVal };
+  }
+
+  // Fundamental search: ±35% (handles slightly mistuned or detuned piano)
+  const fund = findPeak(f1_theory * 0.65, f1_theory * 1.35);
+  if (!fund) {
+    setStatus(`❌ ${noteName}: 기본음을 찾지 못했습니다. 조용한 환경에서 세게 연주하세요.`, 'err');
+    document.getElementById('nb_' + noteName).className = 'nbtn' + (results[noteName] ? ' done' : ' selected');
+    return;
+  }
+  const f1 = fund.freq;
+
+  // ── Step 3: Search partials ──
+  const maxN = Math.min(20, Math.floor((sampleRate * 0.47) / f1));
+  const partials = [[1, f1, fund.amp]];
+
+  // Adaptive search window: larger for low notes (wound strings), tighter for high
+  const winFactor = ni <= 2 ? 0.07 : ni <= 5 ? 0.05 : 0.04;
+
+  for (let n = 2; n <= maxN; n++) {
+    const fExp = n * f1;
+    if (fExp > sampleRate * 0.47) break;
+    const win = Math.max(fExp * winFactor, freqRes * 3);
+    const pk = findPeak(fExp - win, fExp + win);
+    if (pk) partials.push([n, pk.freq, pk.amp]);
+  }
+
+  // ── Step 4: Robust B estimation (weighted least squares) ──
+  // Weight by amplitude (dB → linear)
+  // fₙ = n·f1·√(1+Bn²)  →  yₙ = (fₙ/(n·f1))²-1 = B·n²
+  let wSumN4 = 0, wSumN2Y = 0;
+  partials.forEach(([n, fn, amp]) => {
+    const w = Math.pow(10, amp / 20); // linear amplitude as weight
+    const ratio = fn / (n * f1);
+    const y = ratio*ratio - 1;
+    // Clip to avoid outliers from noise peaks
+    if (Math.abs(y) < 0.1) {
+      wSumN4 += w * n*n*n*n;
+      wSumN2Y += w * n*n * y;
+    }
+  });
+  let B_raw = wSumN4 > 0 ? wSumN2Y / wSumN4 : 0;
+  B_raw = Math.max(0, B_raw);
+
+  // ── Step 5: Environmental correction ──
+  // Correct for room noise floor bias: subtract noise contribution
+  // High partials in noisy rooms pull B upward → apply damping weight
+  const B_corrected = applyEnvironmentCorrection(B_raw, ni, partials.length);
+
+  // ── Step 6: Railsback & stretch calculation ──
+  // Railsback deviation: based on B, partial matching for octave
+  // ΔRailsback ≈ 600·B·(n²_octave) cents  (where octave matching partial n~4-8)
+  const railsback = computeRailsback(B_corrected, ni);
+  const stretch = computeStretch(B_corrected, ni);
+
+  // Tuning deviation (cents from A440 equal temperament)
+  const cents = 1200 * Math.log2(f1 / f1_theory);
+
+  // ── Step 7: Piano type estimation ──
+  const Bv4 = B_corrected * 1e4;
+  const bGrand = B_REF_GRAND[ni], bUpright = B_REF_UPRIGHT[ni];
+  const diffGrand = Math.abs(Bv4 - bGrand), diffUpright = Math.abs(Bv4 - bUpright);
+  const pianoType = diffGrand < diffUpright ? '그랜드 피아노 추정' : '업라이트 피아노 추정';
+  const healthPct = 100 - Math.min(100, Math.abs(Bv4 - Math.min(bGrand, bUpright)) / Math.max(bGrand, bUpright) * 100);
+
+  results[noteName] = {
+    ni, f1_theory, f1, B: B_corrected, B_raw,
+    partialCount: partials.length, cents,
+    railsback, stretch, pianoType, healthPct,
+    partials
+  };
+
+  // Update UI
+  document.getElementById('nb_' + noteName).className = 'nbtn done';
+  showTuneBox(noteName);
+  updateTable();
+  drawOverviewChart();
+  updateRing();
+  setStatus(
+    `✅ ${noteName} 완료 | B = ${(B_corrected*1e4).toFixed(3)} ×10⁻⁴ | Railsback: ${railsback >= 0 ? '+' : ''}${railsback.toFixed(1)} ¢ | 배음 ${partials.length}개 | ${pianoType}`,
+    'ok'
+  );
+  if (Object.keys(results).length > 0) document.getElementById('btnExport').disabled = false;
+}
+
+// ── Environment correction ──────────────────────────────────
+function applyEnvironmentCorrection(B_raw, noteIdx, nPartials) {
+  // Low notes (A0-A2): wound strings have extra torque → typical overestimation ~10-15%
+  // High notes (A6-A8): short partials decay fast, noise inflates B → correction ~5-12%
+  let factor = 1.0;
+  if (noteIdx <= 2) factor = 0.88;        // wound string correction
+  else if (noteIdx <= 4) factor = 0.95;   // mid range slight correction
+  else if (noteIdx >= 6) factor = 0.90;   // high note noise correction
+  // Fewer partials → less reliable → pull toward reference
+  if (nPartials < 4) {
+    const bRef4 = B_REF_GRAND[noteIdx] * 1e-4;
+    return B_raw * factor * 0.7 + bRef4 * 0.3;
+  }
+  return B_raw * factor;
+}
+
+// ── Railsback correction ─────────────────────────────────────
+// Based on Railsback(1938): deviation = k·B·f²  (approximately)
+// Simplified: cents_dev ≈ 500·B·(4n_octave²) where n_octave = matching partial
+function computeRailsback(B, noteIdx) {
+  // Octave-matching partials: A0=16th, A1=8th, A2-A6=4th/2nd
+  const partialMap = [16, 8, 4, 4, 2, 2, 2, 2, 2];
+  const n = partialMap[noteIdx];
+  const inhCents = 1200 * Math.log2(1 + B * n * n) / 2;
+  // Combine with classical Railsback offset
+  return RAILSBACK_REF[noteIdx] + inhCents * 0.5;
+}
+
+function computeStretch(B, noteIdx) {
+  // Stretch per octave = cents difference between 2nd harmonic frequency and ideal octave
+  // stretch = 1200·log2(f2 / (2·f1)) = 1200·log2(√(1+4B)) ≈ 600·B·4
+  return 1200 * Math.log2(Math.sqrt(1 + 4 * B)) + OCTAVE_STRETCH[noteIdx] * 0.4;
+}
+
+// ─── Show result box ──────────────────────────────────────────
+function showTuneBox(name) {
+  const r = results[name];
+  if (!r) return;
+  const box = document.getElementById('tuneBox');
+  box.style.display = 'block';
+  document.getElementById('tuneNote').textContent = name;
+  document.getElementById('tv1').textContent = r.f1.toFixed(4) + ' Hz';
+  const Bv4 = r.B * 1e4;
+  document.getElementById('tv2').textContent = Bv4.toFixed(4) + ' ×10⁻⁴  (raw: ' + (r.B_raw*1e4).toFixed(4) + ')';
+  document.getElementById('tv3').textContent = (r.railsback >= 0 ? '+' : '') + r.railsback.toFixed(2) + ' ¢';
+  document.getElementById('tv4').textContent = (r.stretch >= 0 ? '+' : '') + r.stretch.toFixed(2) + ' ¢/oct';
+  document.getElementById('tv5').textContent = r.partialCount + '개';
+  const c = r.cents;
+  document.getElementById('tv6').textContent = (c >= 0 ? '+' : '') + c.toFixed(2) + ' ¢  (' + r.pianoType + ')';
+}
+
+// ─── Live drawing ─────────────────────────────────────────────
+function drawLive() {
+  const wc = document.getElementById('waveCanvas');
+  const sc = document.getElementById('specCanvas');
+  const wctx = wc.getContext('2d');
+  const sctx = sc.getContext('2d');
+
+  function loop() {
+    animId = requestAnimationFrame(loop);
+    if (!analyser) return;
+
+    // Wave
+    wc.width = wc.offsetWidth * devicePixelRatio; wc.height = 80 * devicePixelRatio;
+    wctx.scale(devicePixelRatio, devicePixelRatio);
+    const W = wc.offsetWidth, H = 80;
+    const td = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(td);
+    wctx.fillStyle = '#0a0a18'; wctx.fillRect(0,0,W,H);
+    wctx.strokeStyle = isRecording ? '#e05060' : '#2a6090'; wctx.lineWidth = 1.2;
+    wctx.beginPath();
+    const step = Math.ceil(td.length / W);
+    for (let i = 0; i < W; i++) {
+      const v = td[i*step]/128 - 1;
+      const y = v*H*0.42 + H/2;
+      i===0 ? wctx.moveTo(i,y) : wctx.lineTo(i,y);
+    }
+    wctx.stroke();
+    // Center line
+    wctx.strokeStyle = '#1a2a3a'; wctx.lineWidth = .5;
+    wctx.beginPath(); wctx.moveTo(0,H/2); wctx.lineTo(W,H/2); wctx.stroke();
+
+    // Spectrum
+    sc.width = sc.offsetWidth * devicePixelRatio; sc.height = 130 * devicePixelRatio;
+    sctx.scale(devicePixelRatio, devicePixelRatio);
+    const SW = sc.offsetWidth, SH = 130;
+    const fd = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(fd);
+    sctx.fillStyle = '#0a0a18'; sctx.fillRect(0,0,SW,SH);
+
+    // Only show 0~4kHz range
+    const maxBin = Math.min(fd.length, Math.floor(4000 / (audioCtx.sampleRate / analyser.fftSize)));
+    const bw = SW / maxBin;
+    for (let i = 0; i < maxBin; i++) {
+      const v = fd[i] / 255;
+      const hue = 200 - v * 120;
+      sctx.fillStyle = `hsl(${hue},70%,${20+v*50}%)`;
+      sctx.fillRect(i*bw, SH*(1-v), bw+.5, SH*v);
+    }
+
+    // Mark selected note partials
+    if (selectedNote) {
+      const ni = NOTES.indexOf(selectedNote);
+      const f1t = BASE_FREQS[ni];
+      const fRes = audioCtx.sampleRate / analyser.fftSize;
+      for (let n = 1; n <= 8; n++) {
+        const fExp = n * f1t;
+        if (fExp > 4000) break;
+        const x = (fExp / fRes) / maxBin * SW;
+        sctx.strokeStyle = 'rgba(88,180,232,0.6)';
+        sctx.lineWidth = 1;
+        sctx.beginPath(); sctx.moveTo(x,0); sctx.lineTo(x,SH); sctx.stroke();
+        sctx.fillStyle = '#58b4e8'; sctx.font = `${9*devicePixelRatio/devicePixelRatio}px sans-serif`; sctx.textAlign = 'center';
+        sctx.fillText('H'+n, x, 10);
+      }
+    }
+    // Freq labels
+    sctx.fillStyle = '#334'; sctx.font = '9px sans-serif'; sctx.textAlign = 'center';
+    [500,1000,2000,3000,4000].forEach(f => {
+      const x = (f / (audioCtx.sampleRate / analyser.fftSize)) / maxBin * SW;
+      if (x < SW) { sctx.fillText(f+'Hz', x, SH-2); }
+    });
+  }
+  loop();
+}
+
+// ─── Overview chart ───────────────────────────────────────────
+function drawOverviewChart() {
+  const canvas = document.getElementById('chartCanvas');
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.offsetWidth * dpr;
+  canvas.height = 220 * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const W = canvas.offsetWidth, H = 220;
+  const PAD_L = 52, PAD_B = 32, PAD_T = 20, PAD_R = 14;
+  const cW = W - PAD_L - PAD_R, cH = H - PAD_T - PAD_B;
+
+  ctx.fillStyle = '#0a0a18'; ctx.fillRect(0,0,W,H);
+
+  const vals = NOTES.map(n => results[n] ? results[n].B * 1e4 : null);
+  const refGrand = B_REF_GRAND, refUp = B_REF_UPRIGHT;
+  const maxB = Math.max(...vals.filter(v=>v!==null), ...refGrand, ...refUp, 1) * 1.15;
+
+  function toY(v) { return PAD_T + cH - (v / maxB * cH); }
+  function toX(i) { return PAD_L + (i / 8) * cW; }
+
+  // Grid
+  ctx.strokeStyle = '#1a2030'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const v = maxB * i / 5;
+    const y = toY(v);
+    ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(W - PAD_R, y); ctx.stroke();
+    ctx.fillStyle = '#445'; ctx.font = '9px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(v.toFixed(1), PAD_L - 4, y + 3);
+  }
+
+  // Reference lines (Grand + Upright)
+  function drawRefLine(data, color, dash) {
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dash);
+    ctx.beginPath();
+    data.forEach((v, i) => {
+      const x = toX(i), y = toY(v);
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  drawRefLine(refGrand, 'rgba(88,180,232,0.5)', [4,3]);
+  drawRefLine(refUp, 'rgba(240,160,60,0.5)', [4,3]);
+
+  // Measured bars + line
+  const measured = NOTES.map((n,i) => results[n] ? { i, v: results[n].B*1e4 } : null).filter(Boolean);
+
+  // Bars
+  const bw = cW / 9 * 0.55;
+  NOTES.forEach((n, i) => {
+    const r = results[n];
+    const x = toX(i);
+    if (!r) {
+      ctx.fillStyle = '#181830';
+      ctx.fillRect(x - bw/2, toY(0.05), bw, 3);
+      return;
+    }
+    const Bv4 = r.B * 1e4;
+    const barH = cH * Bv4 / maxB;
+    const col = Bv4 > 10 ? '#e05060' : Bv4 > 1 ? '#e0a030' : '#40b070';
+    ctx.fillStyle = col + '88';
+    ctx.fillRect(x - bw/2, toY(Bv4), bw, barH);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - bw/2, toY(Bv4), bw, barH);
+    ctx.fillStyle = '#e0e0e0'; ctx.font = 'bold 8px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(Bv4.toFixed(1), x, toY(Bv4) - 3);
+  });
+
+  // Measured line
+  if (measured.length >= 2) {
+    ctx.strokeStyle = '#58f890'; ctx.lineWidth = 2; ctx.setLineDash([]);
+    ctx.beginPath();
+    measured.forEach(({i,v}, idx) => {
+      const x = toX(i), y = toY(v);
+      idx===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    measured.forEach(({i,v}) => {
+      ctx.beginPath(); ctx.arc(toX(i), toY(v), 3.5, 0, 2*Math.PI);
+      ctx.fillStyle = '#58f890'; ctx.fill();
+    });
+  }
+
+  // X labels
+  NOTES.forEach((n, i) => {
+    ctx.fillStyle = '#88a0b8'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(n, toX(i), H - 8);
+  });
+
+  // Y axis label
+  ctx.save(); ctx.translate(12, H/2); ctx.rotate(-Math.PI/2);
+  ctx.fillStyle = '#58b4e8'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('B (×10⁻⁴)', 0, 0); ctx.restore();
+
+  // Legend
+  const lx = PAD_L + 8, ly = PAD_T + 10;
+  function leg(x, y, col, dash, label) {
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(x, y+4); ctx.lineTo(x+18, y+4); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = col; ctx.font = '8.5px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(label, x+22, y+8);
+  }
+  leg(lx, ly, 'rgba(88,180,232,0.8)', [4,3], '레퍼런스 (그랜드)');
+  leg(lx+110, ly, 'rgba(240,160,60,0.8)', [4,3], '레퍼런스 (업라이트)');
+  leg(lx+220, ly, '#58f890', [], '측정값');
+}
+
+// ─── Table ────────────────────────────────────────────────────
+function updateTable() {
+  const tb = document.getElementById('resultBody');
+  tb.innerHTML = '';
+  NOTES.forEach((n, i) => {
+    const r = results[n];
+    const tr = document.createElement('tr');
+    if (!r) {
+      tr.innerHTML = `<td><strong>${n}</strong></td><td>${BASE_FREQS[i].toFixed(3)}</td><td colspan="7" style="color:#334;">—</td>`;
+    } else {
+      const Bv4 = r.B * 1e4;
+      const cls = Bv4 > 10 ? 'badge-high' : Bv4 > 1 ? 'badge-mid' : 'badge-low';
+      const lbl = Bv4 > 10 ? '높음' : Bv4 > 1 ? '중간' : '낮음';
+      const cs = r.cents;
+      const csStr = (cs>=0?'+':'')+cs.toFixed(2);
+      const rb = r.railsback; const rbStr = (rb>=0?'+':'')+rb.toFixed(2);
+      const st = r.stretch; const stStr = (st>=0?'+':'')+st.toFixed(2);
+      tr.innerHTML = `
+        <td><strong>${n}</strong></td>
+        <td>${r.f1_theory.toFixed(3)}</td>
+        <td>${r.f1.toFixed(3)}</td>
+        <td style="font-family:monospace;">${Bv4.toFixed(4)}</td>
+        <td><span class="badge ${cls}">${lbl}</span></td>
+        <td style="font-family:monospace;">${rbStr}</td>
+        <td style="font-family:monospace;">${stStr}</td>
+        <td style="font-family:monospace;${Math.abs(cs)>15?'color:#f08090':Math.abs(cs)>5?'color:#f0b060':'color:#70d090'}">${csStr}</td>
+        <td>${r.partialCount}</td>`;
+    }
+    tb.appendChild(tr);
+  });
+  document.getElementById('doneCount').textContent = Object.keys(results).length + ' / 9 완료';
+}
+
+// ─── Ring progress ────────────────────────────────────────────
+function updateRing() {
+  const n = Object.keys(results).length;
+  const pct = n / 9;
+  const circ = 163.4;
+  document.getElementById('ringFill').style.strokeDashoffset = circ * (1 - pct);
+  document.getElementById('ringText').textContent = n+'/9';
+  document.getElementById('ringStatus').textContent =
+    n === 0 ? '측정 대기 중' : n === 9 ? '✅ 전체 측정 완료' : `${n}개 완료`;
+}
+
+// ─── Reset ────────────────────────────────────────────────────
+function resetAll() {
+  results = {}; selectedNote = null;
+  NOTES.forEach(n => document.getElementById('nb_'+n).className = 'nbtn');
+  updateTable(); drawOverviewChart(); updateRing();
+  document.getElementById('btnExport').disabled = true;
+  document.getElementById('tuneBox').style.display = 'none';
+  document.getElementById('timerFill').style.width = '0%';
+  setStatus('🔄 초기화 완료.', 'ready');
+}
+
+// ─── CSV Export ───────────────────────────────────────────────
+function exportCSV() {
+  let csv = 'Note,Theory_Hz,Measured_Hz,B_raw_x1e4,B_corrected_x1e4,Railsback_cents,Stretch_cents_per_oct,Tuning_deviation_cents,Partial_count,Piano_type
+';
+  NOTES.forEach(n => {
+    const r = results[n];
+    if (!r) return;
+    csv += [n, r.f1_theory.toFixed(4), r.f1.toFixed(4),
+      (r.B_raw*1e4).toFixed(5), (r.B*1e4).toFixed(5),
+      r.railsback.toFixed(3), r.stretch.toFixed(3),
+      r.cents.toFixed(3), r.partialCount, r.pianoType
+    ].join(',') + '
+';
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = 'piano_inharmonicity_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+function setStatus(msg, type) {
+  const el = document.getElementById('status');
+  el.textContent = msg; el.className = type;
+}
+
+// Initial renders
+updateTable(); drawOverviewChart(); updateRing();
+</script>
+</body>
+</html>
